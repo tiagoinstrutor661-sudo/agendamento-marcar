@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marcar aula</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #EAF2FB; color: #123; padding: 16px; max-width: 520px; margin: 0 auto;
+  }
+  h1 { color: #0B3D91; font-size: 22px; text-align: center; margin: 8px 0 4px; }
+  .sub { text-align: center; color: #5A6B7F; margin-bottom: 16px; font-size: 15px; }
+  .cartao { background: #fff; border-radius: 20px; padding: 16px; margin-bottom: 14px;
+            box-shadow: 0 1px 3px rgba(11,61,145,.12); }
+  .rotulo { font-weight: 700; color: #0B3D91; margin-bottom: 10px; font-size: 16px; }
+  .opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opcao {
+    border: 2px solid #B9CFEC; background: #fff; color: #0B3D91; border-radius: 999px;
+    padding: 10px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .opcao.sel { background: #0B63E5; border-color: #0B63E5; color: #fff; }
+  .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .dia {
+    flex: 0 0 auto; width: 62px; text-align: center; border: 2px solid #B9CFEC;
+    background: #fff; color: #0B3D91; border-radius: 16px; padding: 8px 0; cursor: pointer;
+  }
+  .dia .sem { font-size: 12px; text-transform: uppercase; }
+  .dia .num { font-size: 20px; font-weight: 800; }
+  .dia .mes { font-size: 12px; }
+  .dia.sel { background: #0B63E5; border-color: #0B63E5; color: #fff; }
+  label { display: block; font-size: 14px; color: #5A6B7F; margin: 12px 0 4px; }
+  input, textarea {
+    width: 100%; border: 2px solid #B9CFEC; border-radius: 14px; padding: 12px;
+    font-size: 16px; font-family: inherit; background: #fff;
+  }
+  input:focus, textarea:focus { outline: none; border-color: #0B63E5; }
+  .botao {
+    display: block; width: 100%; background: #0B63E5; color: #fff; border: none;
+    border-radius: 999px; padding: 16px; font-size: 17px; font-weight: 800;
+    cursor: pointer; text-align: center; text-decoration: none;
+  }
+  .botao:disabled { background: #9db9dd; }
+  .botao.zap { background: #25D366; }
+  .erro { background: #FDECEC; color: #9B1C1C; border-radius: 14px; padding: 12px;
+          margin-bottom: 14px; font-size: 15px; display: none; }
+  .vazio { color: #5A6B7F; font-size: 15px; }
+  #sucesso { display: none; text-align: center; }
+  #sucesso .ok { font-size: 52px; }
+  #sucesso p { margin: 10px 0; font-size: 16px; }
+  .resumo { background: #EAF2FB; border-radius: 14px; padding: 14px; margin: 14px 0;
+            font-size: 16px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<h1 id="titulo">Marcar aula</h1>
+<p class="sub" id="subtitulo">Carregando…</p>
+<div class="erro" id="erro"></div>
+
+<div id="conteudo" style="display:none">
+  <div class="cartao">
+    <div class="rotulo">1. O que você quer marcar?</div>
+    <div class="opcoes" id="servicos"></div>
+    <div class="rotulo" style="margin-top:16px">Quantas aulas seguidas?</div>
+    <div class="opcoes" id="quantidades">
+      <button type="button" class="opcao sel" data-q="1">1 aula (1 hora)</button>
+      <button type="button" class="opcao" data-q="2">2 aulas seguidas (2 horas)</button>
+    </div>
+  </div>
+
+  <div class="cartao">
+    <div class="rotulo">2. Escolha o dia</div>
+    <div class="dias" id="dias"></div>
+  </div>
+
+  <div class="cartao">
+    <div class="rotulo">3. Escolha o horário livre</div>
+    <div class="opcoes" id="horarios"></div>
+    <p class="vazio" id="semHorario" style="display:none">
+      Não tem horário livre neste dia. Escolha outro dia.
+    </p>
+  </div>
+
+  <div class="cartao">
+    <div class="rotulo">4. Seus dados</div>
+    <label for="nome">Seu nome</label>
+    <input id="nome" autocomplete="name" placeholder="Nome completo">
+    <label for="telefone">Seu WhatsApp (com DDD)</label>
+    <input id="telefone" type="tel" autocomplete="tel" placeholder="(00) 00000-0000">
+    <label for="local">Local de busca (opcional)</label>
+    <input id="local" placeholder="Ex.: em frente à autoescola">
+    <label for="obs">Observações (opcional)</label>
+    <textarea id="obs" rows="2"></textarea>
+  </div>
+
+  <button class="botao" id="confirmar">Confirmar meu horário</button>
+  <p class="sub" style="margin-top:10px">Ao confirmar, seu horário já fica reservado.</p>
+</div>
+
+<div id="sucesso" class="cartao">
+  <div class="ok">✅</div>
+  <h1>Horário confirmado!</h1>
+  <div class="resumo" id="resumo"></div>
+  <p>Avise o instrutor pelo WhatsApp:</p>
+  <a class="botao zap" id="zap" href="#" target="_blank" rel="noopener">Avisar no WhatsApp</a>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Config web do Firebase (pública por natureza; quem protege são as regras).
+firebase.initializeApp({
+  apiKey: "AIzaSyAW0yptZI1CDK9v0BHdOXL3DJFILIofKQ8",
+  authDomain: "agendamento-de-aulas-8da0c.firebaseapp.com",
+  projectId: "agendamento-de-aulas-8da0c",
+  storageBucket: "agendamento-de-aulas-8da0c.firebasestorage.app",
+  messagingSenderId: "499533757867",
+  appId: "1:499533757867:web:6b056cca6846aabe3066ee",
+});
+var db = firebase.firestore();
+
+var uid = new URLSearchParams(location.search).get("i") || "";
+var perfil = null;
+var ocupados = {}; // "yyyy-MM-dd_HH:00" -> true
+var servicoSel = null;
+var quantidade = 1;
+var diaSel = null; // "yyyy-MM-dd"
+var horaSel = null; // "HH:mm"
+
+function $(id) { return document.getElementById(id); }
+function mostrarErro(msg) {
+  var e = $("erro");
+  e.textContent = msg;
+  e.style.display = msg ? "block" : "none";
+  if (msg) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function paraMin(hora) {
+  var p = hora.split(":");
+  return Number(p[0]) * 60 + Number(p[1]);
+}
+function paraHora(min) {
+  return String(Math.floor(min / 60)).padStart(2, "0") + ":" +
+         String(min % 60).padStart(2, "0");
+}
+function isoDe(data) {
+  return data.getFullYear() + "-" +
+    String(data.getMonth() + 1).padStart(2, "0") + "-" +
+    String(data.getDate()).padStart(2, "0");
+}
+var SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+var MESES = ["jan", "fev", "mar", "abr", "mai", "jun",
+             "jul", "ago", "set", "out", "nov", "dez"];
+function diaBonito(iso) {
+  var p = iso.split("-");
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  return SEMANA[d.getDay()] + ", " + Number(p[2]) + " de " + MESES[d.getMonth()];
+}
+
+function diasDisponiveis() {
+  var dias = [];
+  var hoje = new Date();
+  for (var i = 0; i < 14; i++) {
+    var d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i);
+    // diasTrabalho: 1 = segunda … 7 = domingo.
+    var diaSemana = d.getDay() === 0 ? 7 : d.getDay();
+    if ((perfil.diasTrabalho || [1,2,3,4,5,6,7]).indexOf(diaSemana) >= 0) {
+      dias.push(isoDe(d));
+    }
+  }
+  return dias;
+}
+
+function horariosLivres() {
+  if (!diaSel) return [];
+  var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
+  var fim = paraMin(perfil.horaFimTrabalho || "20:00");
+  var primeiro = Math.ceil(inicio / 60) * 60; // aluno marca em hora cheia
+  var agora = new Date();
+  var ehHoje = diaSel === isoDe(agora);
+  var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+  var livres = [];
+  for (var h = primeiro; h + quantidade * 60 <= fim; h += 60) {
+    if (ehHoje && h <= minutosAgora) continue;
+    var livre = true;
+    for (var k = 0; k < quantidade; k++) {
+      if (ocupados[diaSel + "_" + paraHora(h + k * 60)]) { livre = false; break; }
+    }
+    if (livre) livres.push(paraHora(h));
+  }
+  return livres;
+}
+
+function desenharServicos() {
+  var caixa = $("servicos");
+  caixa.innerHTML = "";
+  (perfil.servicos || []).filter(function (s) { return s.tipo === "aula"; })
+    .forEach(function (s) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "opcao" + (servicoSel && servicoSel.id === s.id ? " sel" : "");
+      b.textContent = s.nome;
+      b.onclick = function () { servicoSel = s; desenharServicos(); };
+      caixa.appendChild(b);
+    });
+  if (!caixa.children.length) {
+    caixa.innerHTML = '<p class="vazio">Nenhum serviço disponível no momento.</p>';
+  }
+}
+
+function desenharDias() {
+  var caixa = $("dias");
+  caixa.innerHTML = "";
+  diasDisponiveis().forEach(function (iso) {
+    var p = iso.split("-");
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "dia" + (iso === diaSel ? " sel" : "");
+    b.innerHTML = '<div class="sem"></div><div class="num"></div><div class="mes"></div>';
+    b.children[0].textContent = SEMANA[d.getDay()];
+    b.children[1].textContent = Number(p[2]);
+    b.children[2].textContent = MESES[d.getMonth()];
+    b.onclick = function () { diaSel = iso; horaSel = null; desenharDias(); desenharHorarios(); };
+    caixa.appendChild(b);
+  });
+}
+
+function desenharHorarios() {
+  var caixa = $("horarios");
+  caixa.innerHTML = "";
+  var livres = horariosLivres();
+  if (horaSel && livres.indexOf(horaSel) < 0) horaSel = null;
+  livres.forEach(function (hora) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "opcao" + (hora === horaSel ? " sel" : "");
+    b.textContent = hora + " às " + paraHora(paraMin(hora) + quantidade * 60);
+    b.onclick = function () { horaSel = hora; desenharHorarios(); };
+    caixa.appendChild(b);
+  });
+  $("semHorario").style.display = livres.length ? "none" : "block";
+}
+
+function carregarOcupados() {
+  var hoje = isoDe(new Date());
+  return db.collection("publico").doc(uid).collection("ocupados")
+    .where("data", ">=", hoje).get()
+    .then(function (snap) {
+      ocupados = {};
+      snap.forEach(function (doc) { ocupados[doc.id] = true; });
+    });
+}
+
+function confirmar() {
+  mostrarErro("");
+  var nome = $("nome").value.trim();
+  var telefone = $("telefone").value.trim();
+  if (!servicoSel) return mostrarErro("Escolha o que você quer marcar.");
+  if (!diaSel || !horaSel) return mostrarErro("Escolha o dia e o horário.");
+  if (nome.length < 2) return mostrarErro("Digite seu nome.");
+  if (telefone.replace(/\D/g, "").length < 10) {
+    return mostrarErro("Digite seu WhatsApp com DDD.");
+  }
+  var botao = $("confirmar");
+  botao.disabled = true;
+  botao.textContent = "Reservando…";
+
+  var horaFim = paraHora(paraMin(horaSel) + quantidade * 60);
+  var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
+  var lote = db.batch();
+  for (var k = 0; k < quantidade; k++) {
+    var hora = paraHora(paraMin(horaSel) + k * 60);
+    lote.set(
+      db.collection("publico").doc(uid).collection("ocupados").doc(diaSel + "_" + hora),
+      { data: diaSel, hora: hora, origem: "aluno", reservaId: refReserva.id }
+    );
+  }
+  lote.set(refReserva, {
+    nomeAluno: nome.slice(0, 80),
+    telefoneAluno: telefone.slice(0, 20),
+    servicoId: servicoSel.id,
+    servicoNome: servicoSel.nome,
+    categoria: servicoSel.categoria || "B",
+    quantidadeAulas: quantidade,
+    data: diaSel,
+    horaInicio: horaSel,
+    horaFim: horaFim,
+    localBusca: $("local").value.trim().slice(0, 120),
+    observacoes: $("obs").value.trim().slice(0, 300),
+    status: "confirmada",
+    importada: false,
+    criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+  });
+
+  lote.commit().then(function () {
+    $("conteudo").style.display = "none";
+    $("subtitulo").textContent = "";
+    $("resumo").innerHTML = "";
+    var linhas = [
+      servicoSel.nome,
+      (quantidade === 2 ? "2 aulas seguidas" : "1 aula"),
+      diaBonito(diaSel) + ", das " + horaSel + " às " + horaFim,
+      "Instrutor " + (perfil.nome || "")
+    ];
+    linhas.forEach(function (linha) {
+      var div = document.createElement("div");
+      div.textContent = linha;
+      $("resumo").appendChild(div);
+    });
+    var digitos = (perfil.telefone || "").replace(/\D/g, "");
+    if (digitos.length >= 10 && digitos.length <= 11) digitos = "55" + digitos;
+    var texto = "Olá! Sou " + nome + ", acabei de marcar pelo link: " +
+      servicoSel.nome + ", " + diaBonito(diaSel) + ", das " + horaSel +
+      " às " + horaFim + ".";
+    $("zap").href = digitos
+      ? "https://wa.me/" + digitos + "?text=" + encodeURIComponent(texto)
+      : "#";
+    if (!digitos) $("zap").style.display = "none";
+    $("sucesso").style.display = "block";
+    window.scrollTo(0, 0);
+  }).catch(function () {
+    // Lock já existente = alguém reservou na frente (batch inteiro falha).
+    carregarOcupados().then(desenharHorarios).catch(function () {});
+    horaSel = null;
+    mostrarErro("Esse horário acabou de ser reservado. Escolha outro horário.");
+    botao.disabled = false;
+    botao.textContent = "Confirmar meu horário";
+  });
+}
+
+$("quantidades").addEventListener("click", function (ev) {
+  var q = ev.target.getAttribute && ev.target.getAttribute("data-q");
+  if (!q) return;
+  quantidade = Number(q);
+  Array.prototype.forEach.call(this.children, function (b) {
+    b.className = "opcao" + (Number(b.getAttribute("data-q")) === quantidade ? " sel" : "");
+  });
+  desenharHorarios();
+});
+$("confirmar").addEventListener("click", confirmar);
+
+if (!uid) {
+  $("subtitulo").textContent = "";
+  mostrarErro("Link incompleto. Peça o link de novo para o seu instrutor.");
+} else {
+  db.collection("publico").doc(uid).get().then(function (doc) {
+    if (!doc.exists) {
+      $("subtitulo").textContent = "";
+      mostrarErro("Não encontramos este instrutor. Peça o link de novo para ele.");
+      return null;
+    }
+    perfil = doc.data();
+    $("titulo").textContent = "Marcar aula";
+    $("subtitulo").textContent = "Instrutor " + (perfil.nome || "") +
+      " — escolha o horário e já fica confirmado.";
+    var aulas = (perfil.servicos || []).filter(function (s) { return s.tipo === "aula"; });
+    servicoSel = aulas[0] || null;
+    diaSel = diasDisponiveis()[0] || null;
+    return carregarOcupados().then(function () {
+      desenharServicos();
+      desenharDias();
+      desenharHorarios();
+      $("conteudo").style.display = "block";
+    });
+  }).catch(function () {
+    $("subtitulo").textContent = "";
+    mostrarErro("Não foi possível carregar. Verifique a internet e tente de novo.");
+  });
+}
+</script>
+</body>
+</html>
