@@ -5,55 +5,64 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marcar aula</title>
 <style>
+  :root {
+    --principal: #0B63E5; --escura: #0B3D91; --clara: #D6E6FA;
+    --fundo: #EAF2FB; --borda: #B9CFEC; --cinza: #5A6B7F;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    background: #EAF2FB; color: #123; padding: 16px; max-width: 520px; margin: 0 auto;
+    background: var(--fundo); color: #123; padding: 16px; max-width: 520px; margin: 0 auto;
   }
-  h1 { color: #0B3D91; font-size: 22px; text-align: center; margin: 8px 0 4px; }
-  .sub { text-align: center; color: #5A6B7F; margin-bottom: 16px; font-size: 15px; }
+  h1 { color: var(--escura); font-size: 22px; text-align: center; margin: 8px 0 4px; }
+  .sub { text-align: center; color: var(--cinza); margin-bottom: 16px; font-size: 15px; }
   .cartao { background: #fff; border-radius: 20px; padding: 16px; margin-bottom: 14px;
-            box-shadow: 0 1px 3px rgba(11,61,145,.12); }
-  .rotulo { font-weight: 700; color: #0B3D91; margin-bottom: 10px; font-size: 16px; }
+            box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .rotulo { font-weight: 700; color: var(--escura); margin-bottom: 10px; font-size: 16px; }
   .opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
   .opcao {
-    border: 2px solid #B9CFEC; background: #fff; color: #0B3D91; border-radius: 999px;
+    border: 2px solid var(--borda); background: #fff; color: var(--escura); border-radius: 999px;
     padding: 10px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
   }
-  .opcao.sel { background: #0B63E5; border-color: #0B63E5; color: #fff; }
+  .opcao.sel { background: var(--principal); border-color: var(--principal); color: #fff; }
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
   .dia {
-    flex: 0 0 auto; width: 62px; text-align: center; border: 2px solid #B9CFEC;
-    background: #fff; color: #0B3D91; border-radius: 16px; padding: 8px 0; cursor: pointer;
+    flex: 0 0 auto; width: 62px; text-align: center; border: 2px solid var(--borda);
+    background: #fff; color: var(--escura); border-radius: 16px; padding: 8px 0; cursor: pointer;
   }
   .dia .sem { font-size: 12px; text-transform: uppercase; }
   .dia .num { font-size: 20px; font-weight: 800; }
   .dia .mes { font-size: 12px; }
-  .dia.sel { background: #0B63E5; border-color: #0B63E5; color: #fff; }
-  label { display: block; font-size: 14px; color: #5A6B7F; margin: 12px 0 4px; }
+  .dia.sel { background: var(--principal); border-color: var(--principal); color: #fff; }
+  label { display: block; font-size: 14px; color: var(--cinza); margin: 12px 0 4px; }
   input, textarea {
-    width: 100%; border: 2px solid #B9CFEC; border-radius: 14px; padding: 12px;
+    width: 100%; border: 2px solid var(--borda); border-radius: 14px; padding: 12px;
     font-size: 16px; font-family: inherit; background: #fff;
   }
-  input:focus, textarea:focus { outline: none; border-color: #0B63E5; }
+  input:focus, textarea:focus { outline: none; border-color: var(--principal); }
   .botao {
-    display: block; width: 100%; background: #0B63E5; color: #fff; border: none;
+    display: block; width: 100%; background: var(--principal); color: #fff; border: none;
     border-radius: 999px; padding: 16px; font-size: 17px; font-weight: 800;
     cursor: pointer; text-align: center; text-decoration: none;
   }
-  .botao:disabled { background: #9db9dd; }
+  .botao:disabled { background: var(--borda); }
   .botao.zap { background: #25D366; }
   .erro { background: #FDECEC; color: #9B1C1C; border-radius: 14px; padding: 12px;
           margin-bottom: 14px; font-size: 15px; display: none; }
-  .vazio { color: #5A6B7F; font-size: 15px; }
+  .vazio { color: var(--cinza); font-size: 15px; }
   #sucesso { display: none; text-align: center; }
   #sucesso .ok { font-size: 52px; }
   #sucesso p { margin: 10px 0; font-size: 16px; }
-  .resumo { background: #EAF2FB; border-radius: 14px; padding: 14px; margin: 14px 0;
+  .resumo { background: var(--fundo); border-radius: 14px; padding: 14px; margin: 14px 0;
             font-size: 16px; line-height: 1.6; }
 </style>
 </head>
 <body>
+<div style="text-align:center">
+  <img id="fotoInstrutor" alt="Foto do instrutor"
+       style="display:none;width:84px;height:84px;border-radius:50%;
+              object-fit:cover;border:3px solid var(--principal)">
+</div>
 <h1 id="titulo">Marcar aula</h1>
 <p class="sub" id="subtitulo">Carregando…</p>
 <div class="erro" id="erro"></div>
@@ -129,6 +138,39 @@ var diaSel = null; // "yyyy-MM-dd"
 var horaSel = null; // "HH:mm"
 
 function $(id) { return document.getElementById(id); }
+
+// Mesmas cores do aplicativo (Meu perfil > Cor do app).
+var CORES = {
+  azul:     { principal: "#0B63E5", escura: "#0B3D91", clara: "#D6E6FA",
+              fundo: "#EAF2FB", borda: "#B9CFEC", cinza: "#5A6B7F" },
+  verde:    { principal: "#159947", escura: "#0B5D2E", clara: "#CDEED8",
+              fundo: "#E9F7EE", borda: "#A9DDBB", cinza: "#55705F" },
+  roxo:     { principal: "#7B2FE0", escura: "#4A148C", clara: "#E4D4FA",
+              fundo: "#F3EDFC", borda: "#CDB2F2", cinza: "#6B5A80" },
+  laranja:  { principal: "#EF7D00", escura: "#9A4E00", clara: "#FFE0BD",
+              fundo: "#FFF3E6", borda: "#FFC98F", cinza: "#7A6753" },
+  vermelho: { principal: "#D32F2F", escura: "#8E1414", clara: "#F8D2D2",
+              fundo: "#FDECEC", borda: "#F0AAAA", cinza: "#7D5A5A" },
+  rosa:     { principal: "#E91E63", escura: "#9C0F45", clara: "#FBD3E2",
+              fundo: "#FDEEF4", borda: "#F5A9C6", cinza: "#7D5A6B" },
+  preto:    { principal: "#374151", escura: "#111827", clara: "#E5E7EB",
+              fundo: "#F3F4F6", borda: "#C9CED6", cinza: "#6B7280" }
+};
+function aplicarCorEFoto() {
+  var cor = CORES[perfil.corApp] || CORES.azul;
+  var raiz = document.documentElement.style;
+  raiz.setProperty("--principal", cor.principal);
+  raiz.setProperty("--escura", cor.escura);
+  raiz.setProperty("--clara", cor.clara);
+  raiz.setProperty("--fundo", cor.fundo);
+  raiz.setProperty("--borda", cor.borda);
+  raiz.setProperty("--cinza", cor.cinza);
+  if (perfil.fotoPerfil) {
+    var foto = $("fotoInstrutor");
+    foto.src = "data:image/jpeg;base64," + perfil.fotoPerfil;
+    foto.style.display = "inline-block";
+  }
+}
 function mostrarErro(msg) {
   var e = $("erro");
   e.textContent = msg;
@@ -351,6 +393,7 @@ if (!uid) {
       return null;
     }
     perfil = doc.data();
+    aplicarCorEFoto();
     $("titulo").textContent = "Marcar aula";
     $("subtitulo").textContent = "Instrutor " + (perfil.nome || "") +
       " — escolha o horário e já fica confirmado.";
