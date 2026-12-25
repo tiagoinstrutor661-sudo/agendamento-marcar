@@ -25,6 +25,7 @@
     padding: 10px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .opcao.sel { background: var(--principal); border-color: var(--principal); color: #fff; }
+  .opcao:disabled { background: #EEF1F5; border-color: #D8DEE6; color: var(--cinza); cursor: not-allowed; }
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
   .dia {
     flex: 0 0 auto; width: 62px; text-align: center; border: 2px solid var(--borda);
@@ -84,7 +85,7 @@
   </div>
 
   <div class="cartao">
-    <div class="rotulo">3. Escolha o horário livre</div>
+    <div class="rotulo">3. Escolha o horário</div>
     <div class="opcoes" id="horarios"></div>
     <p class="vazio" id="semHorario" style="display:none">
       Não tem horário livre neste dia. Escolha outro dia.
@@ -213,7 +214,9 @@ function diasDisponiveis() {
   return dias;
 }
 
-function horariosLivres() {
+// Todos os horários do expediente: livres clicáveis; ocupados aparecem
+// desativados ("Ocupado"). Bloco de 2 aulas exige os dois horários livres.
+function horariosDoDia() {
   if (!diaSel) return [];
   var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
   var fim = paraMin(perfil.horaFimTrabalho || "20:00");
@@ -221,16 +224,16 @@ function horariosLivres() {
   var agora = new Date();
   var ehHoje = diaSel === isoDe(agora);
   var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
-  var livres = [];
+  var lista = [];
   for (var h = primeiro; h + quantidade * 60 <= fim; h += 60) {
     if (ehHoje && h <= minutosAgora) continue;
-    var livre = true;
+    var ocupado = false;
     for (var k = 0; k < quantidade; k++) {
-      if (ocupados[diaSel + "_" + paraHora(h + k * 60)]) { livre = false; break; }
+      if (ocupados[diaSel + "_" + paraHora(h + k * 60)]) { ocupado = true; break; }
     }
-    if (livre) livres.push(paraHora(h));
+    lista.push({ hora: paraHora(h), ocupado: ocupado });
   }
-  return livres;
+  return lista;
 }
 
 function desenharServicos() {
@@ -271,17 +274,25 @@ function desenharDias() {
 function desenharHorarios() {
   var caixa = $("horarios");
   caixa.innerHTML = "";
-  var livres = horariosLivres();
-  if (horaSel && livres.indexOf(horaSel) < 0) horaSel = null;
-  livres.forEach(function (hora) {
+  var lista = horariosDoDia();
+  var temLivre = lista.some(function (item) { return !item.ocupado; });
+  if (horaSel && !lista.some(function (item) {
+    return item.hora === horaSel && !item.ocupado;
+  })) horaSel = null;
+  lista.forEach(function (item) {
     var b = document.createElement("button");
     b.type = "button";
-    b.className = "opcao" + (hora === horaSel ? " sel" : "");
-    b.textContent = hora + " às " + paraHora(paraMin(hora) + quantidade * 60);
-    b.onclick = function () { horaSel = hora; desenharHorarios(); };
+    b.className = "opcao" + (item.hora === horaSel ? " sel" : "");
+    b.textContent = item.hora + " às " +
+      paraHora(paraMin(item.hora) + quantidade * 60) +
+      (item.ocupado ? " · Ocupado" : "");
+    b.disabled = item.ocupado;
+    if (!item.ocupado) {
+      b.onclick = function () { horaSel = item.hora; desenharHorarios(); };
+    }
     caixa.appendChild(b);
   });
-  $("semHorario").style.display = livres.length ? "none" : "block";
+  $("semHorario").style.display = temLivre ? "none" : "block";
 }
 
 function carregarOcupados() {
