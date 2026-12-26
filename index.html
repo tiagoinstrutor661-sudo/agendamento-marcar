@@ -199,6 +199,25 @@ function diaBonito(iso) {
   var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   return SEMANA[d.getDay()] + ", " + Number(p[2]) + " de " + MESES[d.getMonth()];
 }
+// Duração de cada aula do serviço escolhido (publicada pelo instrutor);
+// sem valor válido (serviço antigo), o padrão é 60 minutos.
+function minutosPorAula() {
+  var d = servicoSel ? Number(servicoSel.duracaoMinutos) : NaN;
+  return isFinite(d) && d > 0 ? d : 60;
+}
+function rotuloDuracao(min) {
+  var h = Math.floor(min / 60);
+  var m = min % 60;
+  if (h === 0) return m + " min";
+  if (m === 0) return h === 1 ? "1 hora" : h + " horas";
+  return h + "h" + String(m).padStart(2, "0");
+}
+function desenharQuantidades() {
+  var botoes = $("quantidades").children;
+  botoes[0].textContent = "1 aula (" + rotuloDuracao(minutosPorAula()) + ")";
+  botoes[1].textContent =
+    "2 aulas seguidas (" + rotuloDuracao(minutosPorAula() * 2) + ")";
+}
 
 function diasDisponiveis() {
   var dias = [];
@@ -216,6 +235,9 @@ function diasDisponiveis() {
 
 // Todos os horários do expediente: livres clicáveis; ocupados aparecem
 // desativados ("Ocupado"). Bloco de 2 aulas exige os dois horários livres.
+// A grade e os locks são por hora de início (início de hora em hora),
+// mesmo quando a aula dura outra coisa (ex.: 50 min); só a hora de
+// término usa a duração real do serviço.
 function horariosDoDia() {
   if (!diaSel) return [];
   var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
@@ -245,12 +267,18 @@ function desenharServicos() {
       b.type = "button";
       b.className = "opcao" + (servicoSel && servicoSel.id === s.id ? " sel" : "");
       b.textContent = s.nome;
-      b.onclick = function () { servicoSel = s; desenharServicos(); };
+      b.onclick = function () {
+        servicoSel = s;
+        desenharServicos();
+        desenharQuantidades();
+        desenharHorarios();
+      };
       caixa.appendChild(b);
     });
   if (!caixa.children.length) {
     caixa.innerHTML = '<p class="vazio">Nenhum serviço disponível no momento.</p>';
   }
+  desenharQuantidades();
 }
 
 function desenharDias() {
@@ -284,7 +312,7 @@ function desenharHorarios() {
     b.type = "button";
     b.className = "opcao" + (item.hora === horaSel ? " sel" : "");
     b.textContent = item.hora + " às " +
-      paraHora(paraMin(item.hora) + quantidade * 60) +
+      paraHora(paraMin(item.hora) + quantidade * minutosPorAula()) +
       (item.ocupado ? " · Ocupado" : "");
     b.disabled = item.ocupado;
     if (!item.ocupado) {
@@ -319,9 +347,11 @@ function confirmar() {
   botao.disabled = true;
   botao.textContent = "Reservando…";
 
-  var horaFim = paraHora(paraMin(horaSel) + quantidade * 60);
+  // Término pela duração real do serviço (ex.: 2 aulas de 50 min = +100).
+  var horaFim = paraHora(paraMin(horaSel) + quantidade * minutosPorAula());
   var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
   var lote = db.batch();
+  // Locks continuam por hora de início: bloco de 2 = 2 inícios seguidos.
   for (var k = 0; k < quantidade; k++) {
     var hora = paraHora(paraMin(horaSel) + k * 60);
     lote.set(
@@ -352,7 +382,8 @@ function confirmar() {
     $("resumo").innerHTML = "";
     var linhas = [
       servicoSel.nome,
-      (quantidade === 2 ? "2 aulas seguidas" : "1 aula"),
+      (quantidade === 2 ? "2 aulas seguidas (" : "1 aula (") +
+        rotuloDuracao(quantidade * minutosPorAula()) + ")",
       diaBonito(diaSel) + ", das " + horaSel + " às " + horaFim,
       "Instrutor " + (perfil.nome || "")
     ];
