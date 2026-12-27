@@ -176,6 +176,13 @@
   <div class="cartao">
     <div class="rotulo">3. Escolha o horário</div>
     <div class="opcoes" id="horarios"></div>
+    <div id="avisoEspaco" style="display:none">
+      <p class="vazio" id="avisoEspacoTexto"></p>
+      <button type="button" class="opcao" id="marcarSoUma" style="margin-top:10px">
+        Marcar só 1 aula
+      </button>
+    </div>
+    <p class="vazio" id="dicaEspaco" style="display:none"></p>
     <p class="vazio" id="semHorario" style="display:none">
       Não tem horário livre neste dia. Escolha outro dia.
     </p>
@@ -330,11 +337,11 @@ function diasDisponiveis() {
 // que começa quebrado, ex.: 07:30, ancora a grade nele). Ocupado = alguma
 // faixa de 30 min dentro da duração real (quantidade × minutosPorAula)
 // já tem lock: aula 15:30–16:30 bloqueia inícios que batem nela.
-function horariosDoDia() {
+function horariosDoDia(q) {
   if (!diaSel) return [];
   var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
   var fim = paraMin(perfil.horaFimTrabalho || "20:00");
-  var duracao = quantidade * minutosPorAula();
+  var duracao = (q || quantidade) * minutosPorAula();
   var agora = new Date();
   var ehHoje = diaSel === isoDe(agora);
   var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
@@ -412,7 +419,53 @@ function desenharHorarios() {
     }
     caixa.appendChild(b);
   });
-  $("semHorario").style.display = temLivre ? "none" : "block";
+  // Bloco de 2/3 que não cabe neste dia, mas cabe menos (ex.: só tem
+  // 1 hora livre): avisa claro e oferece marcar só o que cabe.
+  // Horário de aula cancelada já voltou a ficar livre (o lock some),
+  // então ele conta como espaço aqui.
+  var aviso = null;
+  if (quantidade > 1 && !temLivre) {
+    for (var cabem = quantidade - 1; cabem >= 1; cabem--) {
+      if (horariosDoDia(cabem).some(function (item) { return !item.ocupado; })) {
+        aviso = cabem;
+        break;
+      }
+    }
+  }
+  if (aviso) {
+    $("avisoEspacoTexto").textContent =
+      "Neste dia não tem horário pra " + quantidade + " aulas seguidas — " +
+      (aviso === 1
+        ? "só tem horário pra 1 aula. Quer marcar só 1 aula?"
+        : "só tem horário pra " + aviso + " aulas seguidas. Quer marcar só " +
+          aviso + " aulas?");
+    $("marcarSoUma").textContent =
+      aviso === 1 ? "Marcar só 1 aula" : "Marcar só " + aviso + " aulas";
+    $("marcarSoUma").onclick = function () {
+      quantidade = aviso;
+      var botoes = $("quantidades").children;
+      for (var i = 0; i < botoes.length; i++) {
+        botoes[i].className =
+          "opcao" + (Number(botoes[i].getAttribute("data-q")) === quantidade ? " sel" : "");
+      }
+      desenharHorarios();
+    };
+  }
+  // Horário que só tem espaço pra menos aulas que o bloco pedido
+  // aparece "Ocupado": explica o motivo embaixo da grade.
+  var soCabeMenos = quantidade > 1 && !aviso && lista.some(function (item) {
+    return item.ocupado && horariosDoDia(1).some(function (um) {
+      return um.hora === item.hora && !um.ocupado;
+    });
+  });
+  $("dicaEspaco").textContent = soCabeMenos
+    ? "Horário marcado como Ocupado não tem espaço pra " + quantidade +
+      " aulas seguidas — ali só cabe 1 aula. Pra marcar só 1, volte em " +
+      "\"Quantas aulas seguidas?\" e escolha 1 aula."
+    : "";
+  $("dicaEspaco").style.display = soCabeMenos ? "block" : "none";
+  $("avisoEspaco").style.display = aviso ? "block" : "none";
+  $("semHorario").style.display = temLivre || aviso ? "none" : "block";
 }
 
 function carregarOcupados() {
