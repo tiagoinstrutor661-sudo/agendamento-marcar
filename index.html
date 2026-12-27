@@ -219,7 +219,7 @@ var db = firebase.firestore();
 
 var uid = new URLSearchParams(location.search).get("i") || "";
 var perfil = null;
-var ocupados = {}; // "yyyy-MM-dd_HH:00" -> true
+var ocupados = {}; // "yyyy-MM-dd_HH:mm" (:00/:30) -> true
 var servicoSel = null;
 var quantidade = 1;
 var diaSel = null; // "yyyy-MM-dd"
@@ -321,24 +321,25 @@ function diasDisponiveis() {
 }
 
 // Todos os horários do expediente: livres clicáveis; ocupados aparecem
-// desativados ("Ocupado"). Bloco de 2 aulas exige os dois horários livres.
-// A grade e os locks são por hora de início (início de hora em hora),
-// mesmo quando a aula dura outra coisa (ex.: 50 min); só a hora de
-// término usa a duração real do serviço.
+// desativados ("Ocupado"). Grade de 30 em 30 minutos a partir do início
+// do expediente (inclusive horários quebrados, ex.: 15:30; expediente
+// que começa quebrado, ex.: 07:30, ancora a grade nele). Ocupado = alguma
+// faixa de 30 min dentro da duração real (quantidade × minutosPorAula)
+// já tem lock: aula 15:30–16:30 bloqueia inícios que batem nela.
 function horariosDoDia() {
   if (!diaSel) return [];
   var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
   var fim = paraMin(perfil.horaFimTrabalho || "20:00");
-  var primeiro = Math.ceil(inicio / 60) * 60; // aluno marca em hora cheia
+  var duracao = quantidade * minutosPorAula();
   var agora = new Date();
   var ehHoje = diaSel === isoDe(agora);
   var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
   var lista = [];
-  for (var h = primeiro; h + quantidade * 60 <= fim; h += 60) {
+  for (var h = inicio; h + duracao <= fim; h += 30) {
     if (ehHoje && h <= minutosAgora) continue;
     var ocupado = false;
-    for (var k = 0; k < quantidade; k++) {
-      if (ocupados[diaSel + "_" + paraHora(h + k * 60)]) { ocupado = true; break; }
+    for (var s = h - (h % 30); s < h + duracao; s += 30) {
+      if (ocupados[diaSel + "_" + paraHora(s)]) { ocupado = true; break; }
     }
     lista.push({ hora: paraHora(h), ocupado: ocupado });
   }
@@ -438,9 +439,12 @@ function confirmar() {
   var horaFim = paraHora(paraMin(horaSel) + quantidade * minutosPorAula());
   var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
   var lote = db.batch();
-  // Locks continuam por hora de início: bloco de 2 = 2 inícios seguidos.
-  for (var k = 0; k < quantidade; k++) {
-    var hora = paraHora(paraMin(horaSel) + k * 60);
+  // Locks por faixa de 30 min cobrindo [início, fim): aula 15:30–16:30
+  // gera locks 15:30 e 16:00, impedindo outro aluno de bater nela.
+  var inicioMin = paraMin(horaSel);
+  var fimMin = paraMin(horaFim);
+  for (var s = inicioMin - (inicioMin % 30); s < fimMin; s += 30) {
+    var hora = paraHora(s);
     lote.set(
       db.collection("publico").doc(uid).collection("ocupados").doc(diaSel + "_" + hora),
       { data: diaSel, hora: hora, origem: "aluno", reservaId: refReserva.id }
