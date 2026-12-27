@@ -163,7 +163,9 @@
     <div class="opcoes" id="quantidades">
       <button type="button" class="opcao sel" data-q="1">1 aula (1 hora)</button>
       <button type="button" class="opcao" data-q="2">2 aulas seguidas (2 horas)</button>
+      <button type="button" class="opcao" data-q="3">3 aulas seguidas (3 horas)</button>
     </div>
+    <p class="sub" style="margin-top:10px">Máximo de 3 aulas por dia. Pode fracionar: marque 1 aula em cada horário (ex.: 08:00, 12:30 e 17:00), voltando a este link.</p>
   </div>
 
   <div class="cartao">
@@ -304,6 +306,8 @@ function desenharQuantidades() {
   botoes[0].textContent = "1 aula (" + rotuloDuracao(minutosPorAula()) + ")";
   botoes[1].textContent =
     "2 aulas seguidas (" + rotuloDuracao(minutosPorAula() * 2) + ")";
+  botoes[2].textContent =
+    "3 aulas seguidas (" + rotuloDuracao(minutosPorAula() * 3) + ")";
 }
 
 function diasDisponiveis() {
@@ -473,7 +477,7 @@ function confirmar() {
     $("resumo").innerHTML = "";
     var linhas = [
       servicoSel.nome,
-      (quantidade === 2 ? "2 aulas seguidas (" : "1 aula (") +
+      (quantidade > 1 ? quantidade + " aulas seguidas (" : "1 aula (") +
         rotuloDuracao(quantidade * minutosPorAula()) + ")",
       diaBonito(diaSel) + ", das " + horaSel + " às " + horaFim,
       "Instrutor " + (perfil.nome || "")
