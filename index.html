@@ -336,7 +336,8 @@ function diasDisponiveis() {
 // do expediente (inclusive horários quebrados, ex.: 15:30; expediente
 // que começa quebrado, ex.: 07:30, ancora a grade nele). Ocupado = alguma
 // faixa de 30 min dentro da duração real (quantidade × minutosPorAula)
-// já tem lock: aula 15:30–16:30 bloqueia inícios que batem nela.
+// já tem lock. Os locks vêm de aula, exame (10 minutos) e reserva de
+// horário do instrutor: todos aparecem "Ocupado", cinza e desativados.
 function horariosDoDia(q) {
   if (!diaSel) return [];
   var inicio = paraMin(perfil.horaInicioTrabalho || "07:00");
@@ -421,7 +422,8 @@ function desenharHorarios() {
   });
   // Bloco de 2/3 que não cabe neste dia, mas cabe menos (ex.: só tem
   // 1 hora livre): avisa claro e oferece marcar só o que cabe.
-  // Horário de aula cancelada já voltou a ficar livre (o lock some),
+  // Horário liberado (aula cancelada, reserva excluída) já voltou a
+  // ficar livre (o lock some),
   // então ele conta como espaço aqui.
   var aviso = null;
   if (quantidade > 1 && !temLivre) {
