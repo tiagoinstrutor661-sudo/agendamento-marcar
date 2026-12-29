@@ -163,9 +163,8 @@
     <div class="opcoes" id="quantidades">
       <button type="button" class="opcao sel" data-q="1">1 aula (1 hora)</button>
       <button type="button" class="opcao" data-q="2">2 aulas seguidas (2 horas)</button>
-      <button type="button" class="opcao" data-q="3">3 aulas seguidas (3 horas)</button>
     </div>
-    <p class="sub" style="margin-top:10px">Máximo de 3 aulas por dia. Pode fracionar: marque 1 aula em cada horário (ex.: 08:00, 12:30 e 17:00), voltando a este link.</p>
+    <p class="sub" style="margin-top:10px">Pelo link, no máximo 2 aulas por dia. Você pode escolher todas as suas aulas de uma vez: adicione um horário, escolha outro dia/horário e adicione de novo.</p>
   </div>
 
   <div class="cartao">
@@ -186,10 +185,19 @@
     <p class="vazio" id="semHorario" style="display:none">
       Não tem horário livre neste dia. Escolha outro dia.
     </p>
+    <p class="vazio" id="avisoDia" style="display:none;margin-top:10px"></p>
+    <button type="button" class="botao" id="adicionar" style="margin-top:12px;background:#fff;color:var(--escura);border:2px solid var(--principal)">Adicionar este horário à lista</button>
+  </div>
+
+  <div class="cartao" id="cartaoLista" style="display:none">
+    <div class="rotulo">Suas aulas escolhidas</div>
+    <div id="listaEscolhidas"></div>
+    <p class="vazio" id="totalEscolhidas" style="margin-top:10px"></p>
   </div>
 
   <div class="cartao">
     <div class="rotulo">4. Seus dados</div>
+    <p class="vazio" id="dadosSalvos" style="display:none">Seus dados já estão salvos neste celular. É só conferir e confirmar. <button type="button" id="trocarDados" style="border:none;background:none;color:var(--principal);font-weight:700;cursor:pointer">Usar outros dados</button></p>
     <label for="nome">Seu nome</label>
     <input id="nome" autocomplete="name" placeholder="Nome completo">
     <label for="telefone">Seu WhatsApp (com DDD)</label>
@@ -200,8 +208,8 @@
     <textarea id="obs" rows="2"></textarea>
   </div>
 
-  <button class="botao" id="confirmar">Confirmar meu horário</button>
-  <p class="sub" style="margin-top:10px">Ao confirmar, seu horário já fica reservado.</p>
+  <button class="botao" id="confirmar">Confirmar minhas aulas</button>
+  <p class="sub" style="margin-top:10px">Ao confirmar, todas as aulas da lista já ficam reservadas. Seus dados ficam salvos neste celular para a próxima vez.</p>
 </div>
 
 <div id="sucesso" class="cartao">
@@ -233,6 +241,9 @@ var servicoSel = null;
 var quantidade = 1;
 var diaSel = null; // "yyyy-MM-dd"
 var horaSel = null; // "HH:mm"
+var escolhidas = []; // lista do agendamento único: vários dias/horários
+var MAX_AULAS_DIA_LINK = 2; // regra deste fluxo (link do aluno)
+var MAX_ITENS_LISTA = 40;
 
 function $(id) { return document.getElementById(id); }
 
@@ -313,14 +324,12 @@ function desenharQuantidades() {
   botoes[0].textContent = "1 aula (" + rotuloDuracao(minutosPorAula()) + ")";
   botoes[1].textContent =
     "2 aulas seguidas (" + rotuloDuracao(minutosPorAula() * 2) + ")";
-  botoes[2].textContent =
-    "3 aulas seguidas (" + rotuloDuracao(minutosPorAula() * 3) + ")";
 }
 
 function diasDisponiveis() {
   var dias = [];
   var hoje = new Date();
-  for (var i = 0; i < 14; i++) {
+  for (var i = 0; i < 60; i++) {
     var d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i);
     // diasTrabalho: 1 = segunda … 7 = domingo.
     var diaSemana = d.getDay() === 0 ? 7 : d.getDay();
@@ -352,6 +361,12 @@ function horariosDoDia(q) {
     var ocupado = false;
     for (var s = h - (h % 30); s < h + duracao; s += 30) {
       if (ocupados[diaSel + "_" + paraHora(s)]) { ocupado = true; break; }
+    }
+    if (!ocupado) {
+      ocupado = escolhidas.some(function (item) {
+        return item.data === diaSel &&
+          h < paraMin(item.horaFim) && paraMin(item.horaInicio) < h + duracao;
+      });
     }
     lista.push({ hora: paraHora(h), ocupado: ocupado });
   }
@@ -467,7 +482,121 @@ function desenharHorarios() {
     : "";
   $("dicaEspaco").style.display = soCabeMenos ? "block" : "none";
   $("avisoEspaco").style.display = aviso ? "block" : "none";
+  var jaNoDia = aulasNoDia(diaSel);
+  $("avisoDia").textContent = jaNoDia
+    ? "Neste dia você já escolheu " + jaNoDia + " de " + MAX_AULAS_DIA_LINK +
+      " aulas pelo link." + (jaNoDia >= MAX_AULAS_DIA_LINK ? " Escolha outro dia." : "")
+    : "";
+  $("avisoDia").style.display = jaNoDia ? "block" : "none";
   $("semHorario").style.display = temLivre || aviso ? "none" : "block";
+}
+
+
+function aulasNoDia(data) {
+  return escolhidas.filter(function (i) { return i.data === data; })
+    .reduce(function (total, i) { return total + i.quantidadeAulas; }, 0);
+}
+function desenharLista() {
+  var caixa = $("listaEscolhidas");
+  caixa.innerHTML = "";
+  escolhidas.slice().sort(function (a, b) {
+    return (a.data + a.horaInicio).localeCompare(b.data + b.horaInicio);
+  }).forEach(function (item) {
+    var linha = document.createElement("div");
+    linha.style.cssText = "display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--borda)";
+    var texto = document.createElement("span");
+    texto.textContent = diaBonito(item.data) + ", " + item.horaInicio + " às " +
+      item.horaFim + " · " + item.servicoNome + " (" + item.quantidadeAulas +
+      (item.quantidadeAulas === 1 ? " aula)" : " aulas)");
+    var tirar = document.createElement("button");
+    tirar.type = "button"; tirar.textContent = "Tirar"; tirar.className = "opcao";
+    tirar.onclick = function () {
+      escolhidas = escolhidas.filter(function (i) { return i !== item; });
+      desenharLista(); desenharHorarios();
+    };
+    linha.appendChild(texto); linha.appendChild(tirar); caixa.appendChild(linha);
+  });
+  var total = escolhidas.reduce(function (t, i) { return t + i.quantidadeAulas; }, 0);
+  $("cartaoLista").style.display = escolhidas.length ? "block" : "none";
+  $("totalEscolhidas").textContent = total
+    ? "Total: " + total + (total === 1 ? " aula" : " aulas") +
+      ". Pode adicionar mais dias ou confirmar tudo de uma vez."
+    : "";
+  $("confirmar").textContent = escolhidas.length
+    ? "Confirmar minhas " + total + (total === 1 ? " aula" : " aulas")
+    : "Confirmar minhas aulas";
+}
+// Adiciona a seleção atual à lista. Retorna true se entrou (ou já estava
+// sem seleção pendente quando chamado pelo confirmar).
+function adicionarEscolhida() {
+  if (!servicoSel) { mostrarErro("Escolha o que você quer marcar."); return false; }
+  if (!diaSel || !horaSel) { mostrarErro("Escolha o dia e o horário."); return false; }
+  if (escolhidas.length >= MAX_ITENS_LISTA) {
+    mostrarErro("A lista chegou ao limite. Confirme estas aulas primeiro."); return false;
+  }
+  if (aulasNoDia(diaSel) + quantidade > MAX_AULAS_DIA_LINK) {
+    mostrarErro("Pelo link, o máximo é de 2 aulas por dia. Neste dia você já escolheu " +
+      aulasNoDia(diaSel) + ". Escolha outro dia.");
+    return false;
+  }
+  var horaFim = paraHora(paraMin(horaSel) + quantidade * minutosPorAula());
+  var bate = escolhidas.some(function (item) {
+    return item.data === diaSel && paraMin(horaSel) < paraMin(item.horaFim) &&
+      paraMin(item.horaInicio) < paraMin(horaFim);
+  });
+  if (bate) { mostrarErro("Esse horário já está na sua lista."); return false; }
+  escolhidas.push({
+    servicoId: servicoSel.id, servicoNome: servicoSel.nome,
+    categoria: servicoSel.categoria || "B", quantidadeAulas: quantidade,
+    data: diaSel, horaInicio: horaSel, horaFim: horaFim
+  });
+  horaSel = null;
+  mostrarErro("");
+  desenharLista(); desenharHorarios();
+  return true;
+}
+// Telefone brasileiro normalizado: só dígitos nacionais (DDD + número),
+// tirando o 55 só quando ele é código do país (12/13 dígitos). DDD 55
+// continua DDD. É a chave que evita duplicar o aluno no instrutor.
+function telefoneNormalizado(telefone) {
+  var digitos = String(telefone || "").replace(/\D/g, "");
+  if ((digitos.length === 12 || digitos.length === 13) && digitos.indexOf("55") === 0) {
+    digitos = digitos.slice(2);
+  }
+  return digitos;
+}
+function telefoneFormatado(telefone) {
+  var d = telefoneNormalizado(telefone);
+  if (d.length === 11) return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+  if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+  return telefone;
+}
+// Cadastro uma vez só: dados ficam neste celular (por instrutor), sem
+// conta/senha. Na próxima visita já vêm preenchidos.
+function chaveDados() { return "instrutor-bolso-aluno-" + uid; }
+function salvarDados() {
+  try {
+    localStorage.setItem(chaveDados(), JSON.stringify({
+      nome: $("nome").value.trim(), telefone: telefoneFormatado($("telefone").value),
+      local: $("local").value.trim(), obs: $("obs").value.trim(),
+      servicoId: servicoSel ? servicoSel.id : ""
+    }));
+  } catch (e) { /* navegador sem armazenamento: segue sem salvar */ }
+}
+function carregarDadosSalvos() {
+  try {
+    var dados = JSON.parse(localStorage.getItem(chaveDados()) || "null");
+    if (!dados || !dados.nome || !dados.telefone) return;
+    $("nome").value = dados.nome || "";
+    $("telefone").value = dados.telefone || "";
+    $("local").value = dados.local || "";
+    $("obs").value = dados.obs || "";
+    var servico = (perfil.servicos || []).filter(function (x) {
+      return x.tipo === "aula" && x.id === dados.servicoId;
+    })[0];
+    if (servico) servicoSel = servico;
+    $("dadosSalvos").style.display = "block";
+  } catch (e) { /* ignora dado salvo inválido */ }
 }
 
 function carregarOcupados() {
@@ -482,71 +611,82 @@ function carregarOcupados() {
 
 function confirmar() {
   mostrarErro("");
+  // Horário selecionado e ainda não adicionado entra na lista agora:
+  // marcar uma aula só continua sendo um toque em confirmar.
+  if (horaSel && !adicionarEscolhida()) return;
+  if (!escolhidas.length) return mostrarErro("Escolha o dia e o horário.");
   var nome = $("nome").value.trim();
-  var telefone = $("telefone").value.trim();
-  if (!servicoSel) return mostrarErro("Escolha o que você quer marcar.");
-  if (!diaSel || !horaSel) return mostrarErro("Escolha o dia e o horário.");
+  var telefoneDigitos = telefoneNormalizado($("telefone").value);
   if (nome.length < 2) return mostrarErro("Digite seu nome.");
-  if (telefone.replace(/\D/g, "").length < 10) {
+  if (telefoneDigitos.length < 10 || telefoneDigitos.length > 11 ||
+      telefoneDigitos.charAt(0) === "0") {
     return mostrarErro("Digite seu WhatsApp com DDD.");
   }
+  var telefone = telefoneFormatado(telefoneDigitos);
+  salvarDados();
   var botao = $("confirmar");
   botao.disabled = true;
   botao.textContent = "Reservando…";
 
-  // Término pela duração real do serviço (ex.: 2 aulas de 50 min = +100).
-  var horaFim = paraHora(paraMin(horaSel) + quantidade * minutosPorAula());
-  var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
+  var itens = escolhidas.slice().sort(function (a, b) {
+    return (a.data + a.horaInicio).localeCompare(b.data + b.horaInicio);
+  });
   var lote = db.batch();
-  // Locks por faixa de 30 min cobrindo [início, fim): aula 15:30–16:30
-  // gera locks 15:30 e 16:00, impedindo outro aluno de bater nela.
-  var inicioMin = paraMin(horaSel);
-  var fimMin = paraMin(horaFim);
-  for (var s = inicioMin - (inicioMin % 30); s < fimMin; s += 30) {
-    var hora = paraHora(s);
-    lote.set(
-      db.collection("publico").doc(uid).collection("ocupados").doc(diaSel + "_" + hora),
-      { data: diaSel, hora: hora, origem: "aluno", reservaId: refReserva.id }
-    );
-  }
-  lote.set(refReserva, {
-    nomeAluno: nome.slice(0, 80),
-    telefoneAluno: telefone.slice(0, 20),
-    servicoId: servicoSel.id,
-    servicoNome: servicoSel.nome,
-    categoria: servicoSel.categoria || "B",
-    quantidadeAulas: quantidade,
-    data: diaSel,
-    horaInicio: horaSel,
-    horaFim: horaFim,
-    localBusca: $("local").value.trim().slice(0, 120),
-    observacoes: $("obs").value.trim().slice(0, 300),
-    status: "confirmada",
-    importada: false,
-    criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+  itens.forEach(function (item) {
+    var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
+    item.reservaId = refReserva.id;
+    // Locks por faixa de 30 min cobrindo [início, fim).
+    var inicioMin = paraMin(item.horaInicio);
+    var fimMin = paraMin(item.horaFim);
+    for (var faixa = inicioMin - (inicioMin % 30); faixa < fimMin; faixa += 30) {
+      var hora = paraHora(faixa);
+      lote.set(
+        db.collection("publico").doc(uid).collection("ocupados").doc(item.data + "_" + hora),
+        { data: item.data, hora: hora, origem: "aluno", reservaId: refReserva.id }
+      );
+    }
+    lote.set(refReserva, {
+      nomeAluno: nome.slice(0, 80),
+      telefoneAluno: telefone.slice(0, 20),
+      servicoId: item.servicoId,
+      servicoNome: item.servicoNome,
+      categoria: item.categoria,
+      quantidadeAulas: item.quantidadeAulas,
+      data: item.data,
+      horaInicio: item.horaInicio,
+      horaFim: item.horaFim,
+      localBusca: $("local").value.trim().slice(0, 120),
+      observacoes: $("obs").value.trim().slice(0, 300),
+      status: "confirmada",
+      importada: false,
+      criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+    });
   });
 
   lote.commit().then(function () {
     $("conteudo").style.display = "none";
     $("subtitulo").textContent = "";
     $("resumo").innerHTML = "";
-    var linhas = [
-      servicoSel.nome,
-      (quantidade > 1 ? quantidade + " aulas seguidas (" : "1 aula (") +
-        rotuloDuracao(quantidade * minutosPorAula()) + ")",
-      diaBonito(diaSel) + ", das " + horaSel + " às " + horaFim,
-      "Instrutor " + (perfil.nome || "")
-    ];
+    var total = itens.reduce(function (t, i) { return t + i.quantidadeAulas; }, 0);
+    var linhas = [total + (total === 1 ? " aula confirmada" : " aulas confirmadas")];
+    itens.forEach(function (item) {
+      linhas.push(item.servicoNome + " · " + diaBonito(item.data) + ", das " +
+        item.horaInicio + " às " + item.horaFim +
+        " (" + item.quantidadeAulas + (item.quantidadeAulas === 1 ? " aula)" : " aulas)"));
+    });
+    linhas.push("Instrutor " + (perfil.nome || ""));
     linhas.forEach(function (linha) {
       var div = document.createElement("div");
       div.textContent = linha;
       $("resumo").appendChild(div);
     });
-    var digitos = (perfil.telefone || "").replace(/\D/g, "");
+    var digitos = telefoneNormalizado(perfil.telefone || "");
     if (digitos.length >= 10 && digitos.length <= 11) digitos = "55" + digitos;
-    var texto = "Olá! Sou " + nome + ", acabei de marcar pelo link: " +
-      servicoSel.nome + ", " + diaBonito(diaSel) + ", das " + horaSel +
-      " às " + horaFim + ".";
+    var texto = "Olá! Sou " + nome + ", acabei de marcar pelo link " + total +
+      (total === 1 ? " aula:\n" : " aulas:\n") + itens.map(function (item) {
+        return "- " + item.servicoNome + ", " + diaBonito(item.data) + ", das " +
+          item.horaInicio + " às " + item.horaFim;
+      }).join("\n");
     $("zap").href = digitos
       ? "https://wa.me/" + digitos + "?text=" + encodeURIComponent(texto)
       : "#";
@@ -554,12 +694,12 @@ function confirmar() {
     $("sucesso").style.display = "block";
     window.scrollTo(0, 0);
   }).catch(function () {
-    // Lock já existente = alguém reservou na frente (batch inteiro falha).
+    // Lock já existente = alguém reservou na frente (batch inteiro falha,
+    // nenhuma aula da lista é confirmada pela metade).
     carregarOcupados().then(desenharHorarios).catch(function () {});
-    horaSel = null;
-    mostrarErro("Esse horário acabou de ser reservado. Escolha outro horário.");
+    mostrarErro("Um desses horários acabou de ser reservado. Tire ele da lista e escolha outro.");
     botao.disabled = false;
-    botao.textContent = "Confirmar meu horário";
+    desenharLista();
   });
 }
 
@@ -573,6 +713,20 @@ $("quantidades").addEventListener("click", function (ev) {
   desenharHorarios();
 });
 $("confirmar").addEventListener("click", confirmar);
+$("adicionar").addEventListener("click", function () {
+  if (adicionarEscolhida()) {
+    $("cartaoLista").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+["nome", "telefone", "local", "obs"].forEach(function (id) {
+  $(id).addEventListener("input", salvarDados);
+});
+$("trocarDados").addEventListener("click", function () {
+  try { localStorage.removeItem(chaveDados()); } catch (e) {}
+  ["nome", "telefone", "local", "obs"].forEach(function (id) { $(id).value = ""; });
+  $("dadosSalvos").style.display = "none";
+  $("nome").focus();
+});
 
 if (!uid) {
   $("subtitulo").textContent = "";
@@ -591,6 +745,7 @@ if (!uid) {
       " — escolha o horário e já fica confirmado.";
     var aulas = (perfil.servicos || []).filter(function (s) { return s.tipo === "aula"; });
     servicoSel = aulas[0] || null;
+    carregarDadosSalvos();
     diaSel = diasDisponiveis()[0] || null;
     return carregarOcupados().then(function () {
       desenharServicos();
