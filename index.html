@@ -236,7 +236,7 @@ var db = firebase.firestore();
 
 var uid = new URLSearchParams(location.search).get("i") || "";
 var perfil = null;
-var ocupados = {}; // "yyyy-MM-dd_HH:mm" (:00/:30) -> true
+var ocupados = {}; // "yyyy-MM-dd_HH:mm" (faixas de 10 min) -> true
 var servicoSel = null;
 var quantidade = 1;
 var diaSel = null; // "yyyy-MM-dd"
@@ -341,10 +341,10 @@ function diasDisponiveis() {
 }
 
 // Todos os horários do expediente: livres clicáveis; ocupados aparecem
-// desativados ("Ocupado"). Grade de 30 em 30 minutos a partir do início
-// do expediente (inclusive horários quebrados, ex.: 15:30; expediente
-// que começa quebrado, ex.: 07:30, ancora a grade nele). Ocupado = alguma
-// faixa de 30 min dentro da duração real (quantidade × minutosPorAula)
+// desativados ("Ocupado"). Grade de 10 em 10 minutos a partir do início
+// do expediente (9:10, 9:20…; expediente que começa quebrado, ex.:
+// 07:05, ancora a grade nele). Ocupado = alguma faixa de 10 min dentro
+// da duração real (quantidade × minutosPorAula)
 // já tem lock. Os locks vêm de aula, exame (10 minutos) e reserva de
 // horário do instrutor: todos aparecem "Ocupado", cinza e desativados.
 function horariosDoDia(q) {
@@ -356,10 +356,10 @@ function horariosDoDia(q) {
   var ehHoje = diaSel === isoDe(agora);
   var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
   var lista = [];
-  for (var h = inicio; h + duracao <= fim; h += 30) {
+  for (var h = inicio; h + duracao <= fim; h += 10) {
     if (ehHoje && h <= minutosAgora) continue;
     var ocupado = false;
-    for (var s = h - (h % 30); s < h + duracao; s += 30) {
+    for (var s = h - (h % 10); s < h + duracao; s += 10) {
       if (ocupados[diaSel + "_" + paraHora(s)]) { ocupado = true; break; }
     }
     if (!ocupado) {
@@ -635,10 +635,10 @@ function confirmar() {
   itens.forEach(function (item) {
     var refReserva = db.collection("publico").doc(uid).collection("reservas").doc();
     item.reservaId = refReserva.id;
-    // Locks por faixa de 30 min cobrindo [início, fim).
+    // Locks por faixa de 10 min cobrindo [início, fim).
     var inicioMin = paraMin(item.horaInicio);
     var fimMin = paraMin(item.horaFim);
-    for (var faixa = inicioMin - (inicioMin % 30); faixa < fimMin; faixa += 30) {
+    for (var faixa = inicioMin - (inicioMin % 10); faixa < fimMin; faixa += 10) {
       var hora = paraHora(faixa);
       lote.set(
         db.collection("publico").doc(uid).collection("ocupados").doc(item.data + "_" + hora),
