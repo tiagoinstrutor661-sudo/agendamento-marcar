@@ -48,7 +48,7 @@
     margin-bottom: .875rem; width: 100%; min-width: 0;
     box-shadow: 0 1px 3px rgba(0,0,0,.12);
   }
-  #conteudo, #sucesso { width: 100%; min-width: 0; }
+  #conteudo, #sucesso, #preCadastro, #sucessoPre { width: 100%; min-width: 0; }
   .rotulo {
     font-weight: 700; color: var(--escura); margin-bottom: .625rem;
     font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere;
@@ -119,10 +119,17 @@
     padding: .75rem; margin-bottom: .875rem; font-size: .9375rem;
     display: none; overflow-wrap: anywhere;
   }
+  /* Pré-cadastro (pre=1): erro embaixo do campo, campo marcado. */
+  .erro-campo {
+    color: #9B1C1C; font-size: .875rem; font-weight: 600;
+    margin-top: .25rem; display: none; overflow-wrap: anywhere;
+  }
+  input.invalido, textarea.invalido { border-color: #D32F2F; }
+  .obrigatorio { color: #D32F2F; font-weight: 800; }
   .vazio { color: var(--cinza); font-size: .9375rem; overflow-wrap: anywhere; }
-  #sucesso { display: none; text-align: center; }
-  #sucesso .ok { font-size: clamp(2.25rem, 14vw, 3.25rem); line-height: 1.2; }
-  #sucesso p { margin: .625rem 0; font-size: 1rem; overflow-wrap: anywhere; }
+  #sucesso, #sucessoPre { display: none; text-align: center; }
+  #sucesso .ok, #sucessoPre .ok { font-size: clamp(2.25rem, 14vw, 3.25rem); line-height: 1.2; }
+  #sucesso p, #sucessoPre p { margin: .625rem 0; font-size: 1rem; overflow-wrap: anywhere; }
   .resumo {
     background: var(--fundo); border-radius: .875rem; padding: .875rem;
     margin: .875rem 0; font-size: 1rem; line-height: 1.6;
@@ -212,6 +219,32 @@
   <p class="sub" style="margin-top:10px">Ao confirmar, todas as aulas da lista já ficam reservadas. Seus dados ficam salvos neste celular para a próxima vez.</p>
 </div>
 
+<div id="preCadastro" style="display:none">
+  <div class="cartao">
+    <div class="rotulo">Seus dados</div>
+    <p class="vazio">Preencha os três campos abaixo. Ao enviar, você já entra no cadastro do seu instrutor.</p>
+    <label for="preNome">Nome completo <span class="obrigatorio">*</span></label>
+    <input id="preNome" autocomplete="name" placeholder="Ex.: Maria Silva" aria-describedby="erroPreNome">
+    <p class="erro-campo" id="erroPreNome" role="alert"></p>
+    <label for="preTelefone">WhatsApp (com DDD) <span class="obrigatorio">*</span></label>
+    <input id="preTelefone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(00) 00000-0000" aria-describedby="erroPreTelefone">
+    <p class="erro-campo" id="erroPreTelefone" role="alert"></p>
+    <label for="preEndereco">Endereço <span class="obrigatorio">*</span></label>
+    <textarea id="preEndereco" rows="2" autocomplete="street-address" placeholder="Rua, número, bairro e cidade" aria-describedby="erroPreEndereco"></textarea>
+    <p class="erro-campo" id="erroPreEndereco" role="alert"></p>
+  </div>
+  <button class="botao" id="enviarPre">Enviar pré-cadastro</button>
+  <p class="sub" style="margin-top:10px">Todos os campos são obrigatórios.</p>
+</div>
+
+<div id="sucessoPre" class="cartao">
+  <div class="ok">✅</div>
+  <h1>Pré-cadastro enviado!</h1>
+  <div class="resumo" id="resumoPre"></div>
+  <p id="avisePre">Avise o instrutor pelo WhatsApp:</p>
+  <a class="botao zap" id="zapPre" href="#" target="_blank" rel="noopener">Avisar no WhatsApp</a>
+</div>
+
 <div id="sucesso" class="cartao">
   <div class="ok">✅</div>
   <h1>Horário confirmado!</h1>
@@ -234,7 +267,12 @@ firebase.initializeApp({
 });
 var db = firebase.firestore();
 
-var uid = new URLSearchParams(location.search).get("i") || "";
+var parametros = new URLSearchParams(location.search);
+var uid = parametros.get("i") || "";
+// pre=1: pré-cadastro do aluno (nome completo, WhatsApp e endereço,
+// todos obrigatórios) em vez da marcação de aula. Sem pre, a página
+// continua sendo a de marcar aula, exatamente como antes.
+var modoPre = parametros.get("pre") === "1";
 var perfil = null;
 var ocupados = {}; // "yyyy-MM-dd_HH:mm" (faixas de 10 min) -> true
 var servicoSel = null;
@@ -703,6 +741,126 @@ function confirmar() {
   });
 }
 
+// ---- Pré-cadastro (pre=1) ----
+// Mesmas validações de src/lib/pre-cadastro.ts no app do instrutor;
+// as regras do Firestore conferem tipos/tamanhos na gravação. Nada
+// do pré-cadastro fica salvo neste celular.
+function mascaraTelefonePre(valor) {
+  var d = String(valor || "").replace(/\D/g, "");
+  if (d.length > 11 && d.indexOf("55") === 0) d = d.slice(2);
+  d = d.slice(0, 11);
+  if (!d.length) return "";
+  if (d.length <= 2) return "(" + d;
+  var numero = d.slice(2);
+  var corte = d.length === 11 ? 5 : 4;
+  if (numero.length <= corte) return "(" + d.slice(0, 2) + ") " + numero;
+  return "(" + d.slice(0, 2) + ") " + numero.slice(0, corte) + "-" + numero.slice(corte);
+}
+function nomeCompletoValidoPre(nome) {
+  // Nome + sobrenome, os dois com 2+ letras ("João Sá" vale, "João" não).
+  return nome.trim().split(/\s+/).filter(function (parte) {
+    return parte.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "").length >= 2;
+  }).length >= 2;
+}
+function errosPreCadastro() {
+  var erros = {};
+  var nome = $("preNome").value.trim().replace(/\s+/g, " ");
+  if (!nome) erros.preNome = "Informe o seu nome completo.";
+  else if (nome.length > 80) erros.preNome = "O nome ficou muito longo. Confira e tente de novo.";
+  else if (!nomeCompletoValidoPre(nome)) {
+    erros.preNome = "Informe o nome completo, com nome e sobrenome.";
+  }
+  var digitos = telefoneNormalizado($("preTelefone").value);
+  if (!$("preTelefone").value.trim()) {
+    erros.preTelefone = "Informe o seu WhatsApp com DDD.";
+  } else if (digitos.length < 10 || digitos.length > 11 || digitos.charAt(0) === "0") {
+    erros.preTelefone =
+      "Informe um WhatsApp válido com DDD (10 ou 11 dígitos). Ex.: (11) 99999-9999.";
+  }
+  var endereco = $("preEndereco").value.trim();
+  if (!endereco) erros.preEndereco = "Informe o seu endereço.";
+  else if (endereco.length < 8) {
+    erros.preEndereco = "Informe o endereço completo (rua, número e bairro).";
+  } else if (endereco.length > 200) {
+    erros.preEndereco = "O endereço ficou muito longo. Confira e tente de novo.";
+  }
+  return erros;
+}
+function mostrarErrosPre(erros) {
+  var primeiro = null;
+  ["preNome", "preTelefone", "preEndereco"].forEach(function (id) {
+    var campo = $(id);
+    var caixa = $("erro" + id.charAt(0).toUpperCase() + id.slice(1));
+    caixa.textContent = erros[id] || "";
+    caixa.style.display = erros[id] ? "block" : "none";
+    campo.classList.toggle("invalido", !!erros[id]);
+    if (erros[id]) campo.setAttribute("aria-invalid", "true");
+    else campo.removeAttribute("aria-invalid");
+    if (erros[id] && !primeiro) primeiro = campo;
+  });
+  if (primeiro) {
+    primeiro.focus();
+    primeiro.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  return primeiro;
+}
+function enviarPreCadastro() {
+  mostrarErro("");
+  if (mostrarErrosPre(errosPreCadastro())) return;
+  var nome = $("preNome").value.trim().replace(/\s+/g, " ").slice(0, 80);
+  var telefone = telefoneFormatado(telefoneNormalizado($("preTelefone").value)).slice(0, 20);
+  var endereco = $("preEndereco").value.trim().slice(0, 200);
+  var botao = $("enviarPre");
+  botao.disabled = true;
+  botao.textContent = "Enviando…";
+  db.collection("publico").doc(uid).collection("preCadastros").add({
+    nomeCompleto: nome,
+    telefoneAluno: telefone,
+    endereco: endereco,
+    importado: false,
+    criadoEm: firebase.firestore.FieldValue.serverTimestamp()
+  }).then(function () {
+    $("preCadastro").style.display = "none";
+    $("subtitulo").textContent = "";
+    $("resumoPre").innerHTML = "";
+    [nome, telefone, endereco, "Instrutor " + (perfil.nome || "")].forEach(function (linha) {
+      var div = document.createElement("div");
+      div.textContent = linha;
+      $("resumoPre").appendChild(div);
+    });
+    var digitos = telefoneNormalizado(perfil.telefone || "");
+    var telefoneValido = digitos.length >= 10 && digitos.length <= 11 &&
+      digitos.charAt(0) !== "0";
+    if (telefoneValido) {
+      var texto = "Olá! Sou " + nome +
+        ", acabei de fazer meu pré-cadastro pelo link. Meu WhatsApp é " + telefone + ".";
+      $("zapPre").href = "https://wa.me/55" + digitos + "?text=" + encodeURIComponent(texto);
+    } else {
+      $("zapPre").style.display = "none";
+      $("avisePre").style.display = "none";
+    }
+    $("sucessoPre").style.display = "block";
+    window.scrollTo(0, 0);
+  }).catch(function () {
+    mostrarErro("Não foi possível enviar o pré-cadastro. Verifique a internet e tente de novo.");
+    botao.disabled = false;
+    botao.textContent = "Enviar pré-cadastro";
+  });
+}
+$("preTelefone").addEventListener("input", function () {
+  this.value = mascaraTelefonePre(this.value);
+});
+["preNome", "preTelefone", "preEndereco"].forEach(function (id) {
+  $(id).addEventListener("input", function () {
+    // Corrigiu o campo: o erro dele some na hora.
+    var caixa = $("erro" + id.charAt(0).toUpperCase() + id.slice(1));
+    caixa.style.display = "none";
+    this.classList.remove("invalido");
+    this.removeAttribute("aria-invalid");
+  });
+});
+$("enviarPre").addEventListener("click", enviarPreCadastro);
+
 $("quantidades").addEventListener("click", function (ev) {
   var q = ev.target.getAttribute && ev.target.getAttribute("data-q");
   if (!q) return;
@@ -740,6 +898,14 @@ if (!uid) {
     }
     perfil = doc.data();
     aplicarCorEFoto();
+    if (modoPre) {
+      document.title = "Pré-cadastro do aluno";
+      $("titulo").textContent = "Pré-cadastro do aluno";
+      $("subtitulo").textContent = "Instrutor " + (perfil.nome || "") +
+        " — preencha seus dados para entrar no cadastro.";
+      $("preCadastro").style.display = "block";
+      return null;
+    }
     $("titulo").textContent = "Marcar aula";
     $("subtitulo").textContent = "Instrutor " + (perfil.nome || "") +
       " — escolha o horário e já fica confirmado.";
